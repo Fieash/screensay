@@ -42,6 +42,7 @@
   }
 
   function voicesReady() {
+    if (!synth) return Promise.resolve([]);
     if (loadVoices().length) return Promise.resolve(voices);
     return new Promise((resolve) => {
       const done = () => resolve(loadVoices());
@@ -126,12 +127,21 @@
     synth.speak(u);
   }
 
+  function applyConfig(c) {
+    if (!c) return;
+    if (c.voiceURI != null) cfg.voiceURI = c.voiceURI;
+    if (c.rate != null) cfg.rate = c.rate;
+    if (c.pitch != null) cfg.pitch = c.pitch;
+    if (c.volume != null) cfg.volume = c.volume;
+  }
+
   function enqueue(msg) {
     if (!synth) {
       emit(M.EV_ERROR, { message: 'This browser has no speech synthesis available.', fatal: true });
       return;
     }
     if (msg.reset) {
+      applyConfig(msg.config);
       gen = msg.gen;
       pending = new Set();
       clearQueue();
@@ -159,10 +169,7 @@
     if (!msg || msg.target !== Say.TARGET.ENGINE) return;
     switch (msg.type) {
       case M.ENGINE_CONFIG:
-        if (msg.voiceURI != null) cfg.voiceURI = msg.voiceURI;
-        if (msg.rate != null) cfg.rate = msg.rate;
-        if (msg.pitch != null) cfg.pitch = msg.pitch;
-        if (msg.volume != null) cfg.volume = msg.volume;
+        applyConfig(msg);
         break;
       case M.ENGINE_SPEAK:
         enqueue(msg);
@@ -197,6 +204,7 @@
           paused: !!(synth && synth.paused),
           pending: pending.size,
           gen,
+          cfg: Object.assign({}, cfg),
         });
         break;
       case M.ENGINE_PING:

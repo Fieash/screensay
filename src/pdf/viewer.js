@@ -31,6 +31,7 @@ const state = {
   docName: '',
   sourceUrl: '',
   renderedOrder: [],
+  userZoom: false,   // the reader set the zoom by hand
 };
 
 // ---------------------------------------------------------------- utilities
@@ -326,10 +327,17 @@ function fitWidth() {
 function setZoom(delta) {
   const next = Math.max(0.4, Math.min(4, Math.round((state.scale + delta) * 20) / 20));
   if (next === state.scale) return;
+  // Re-laying out replaces every page element, so the scroll offset would
+  // point at a different page afterwards. Hold on to the page in view.
+  const anchor = Number($('pageNum').value) || 1;
   state.scale = next;
+  state.userZoom = true;
   $('zoomLabel').textContent = Math.round(state.scale * 100) + '%';
   layoutPages();
-  if (state.reader) state.reader._highlight();
+  // Rebuild the highlight against the new text layer, but without letting
+  // auto-scroll pull the view back to the spoken word.
+  if (state.reader) state.reader.refreshHighlight(false);
+  goToPage(anchor, 'auto');
 }
 
 function updatePageNumber() {
@@ -343,10 +351,10 @@ function updatePageNumber() {
   if (document.activeElement !== $('pageNum')) $('pageNum').value = String(best);
 }
 
-function goToPage(n) {
+function goToPage(n, behavior) {
   const p = state.pages[Math.max(1, Math.min(state.pages.length, n)) - 1];
   if (!p || !p.el) return;
-  $('viewer').scrollTo({ top: p.el.offsetTop - 12, behavior: 'smooth' });
+  $('viewer').scrollTo({ top: p.el.offsetTop - 12, behavior: behavior || 'smooth' });
 }
 
 function scrollToReader() {
@@ -442,7 +450,10 @@ function wirePageEvents() {
   }, true);
 
   document.addEventListener('keydown', (e) => {
-    const inField = e.target && e.target.closest && e.target.closest('input, select, textarea');
+    // A focused toolbar button already answers Space itself, so handling it
+    // here as well would toggle playback twice and cancel out.
+    const inField = e.target && e.target.closest &&
+      e.target.closest('input, select, textarea, button, [contenteditable]');
     if (e.key === ' ' && !inField) {
       e.preventDefault();
       state.reader.toggle();
@@ -462,10 +473,16 @@ function wirePageEvents() {
 
   window.addEventListener('pagehide', () => state.reader && state.reader._saveNow());
   window.addEventListener('resize', Say.throttle(() => {
-    if (!state.pages.length) return;
+    // A zoom the reader chose is theirs to keep: only the automatic fit
+    // follows the window.
+    if (!state.pages.length || state.userZoom) return;
     const before = state.scale;
+    const anchor = Number($('pageNum').value) || 1;
     fitWidth();
-    if (before !== state.scale) layoutPages();
+    if (before === state.scale) return;
+    layoutPages();
+    if (state.reader) state.reader.refreshHighlight(false);
+    goToPage(anchor, 'auto');
   }, 300));
 
   // The popup, keyboard shortcuts and context menu talk to the reader here

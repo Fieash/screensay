@@ -331,7 +331,10 @@
         if (o.skipBoilerplate && node !== root && isBoiler(node, cs, root)) { b._pendingWs = true; continue; }
 
         if (tag === 'TABLE') {
-          if (o.readTables !== false) emitTable(node, inLink);
+          // The row labels are synthesised, so they would be spoken even for
+          // cells outside a selection ("Row 1. Cable: . Owner: ."). Inside a
+          // selection the table is read as ordinary clipped text instead.
+          if (o.readTables !== false && !clip) emitTable(node, inLink);
           else { b.flush(); walk(node, inLink); b.flush(); }
           continue;
         }
@@ -389,6 +392,9 @@
         if (t.length < 200 && bl.linkChars / t.length > 0.6) continue;
         if (t.length < 160 && (counts.get(t.toLowerCase()) || 0) >= 3) continue;
       }
+      // Nothing of this block was inside the selection: only synthesised
+      // text survived, and that is never worth speaking on its own.
+      if (o.clip && !bl.pieces.length) continue;
       const prev = out[out.length - 1];
       if (prev && prev.text === t) continue;
       bl.lang = langOf(bl.el, doc);

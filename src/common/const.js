@@ -234,13 +234,16 @@
   // ---- resume store -----------------------------------------------------
   const PROGRESS_PREFIX = 'pg:';
   const PROGRESS_MAX = 300;
+  let sinceGc = 0;
 
   Say.progress = {
     async save(url, rec) {
       const key = PROGRESS_PREFIX + Say.pageKey(url);
       rec = Object.assign({ at: Date.now() }, rec);
       await chrome.storage.local.set({ [key]: rec });
-      Say.progress._gc();
+      // Trimming reads the whole of storage, and saving happens every couple
+      // of seconds while reading, so do it rarely.
+      if (++sinceGc >= 40) { sinceGc = 0; Say.progress._gc(); }
     },
     async load(url) {
       const key = PROGRESS_PREFIX + Say.pageKey(url);

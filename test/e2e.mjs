@@ -288,6 +288,27 @@ try {
   check('every page-1 word maps to its glyphs', pdfState.mismatchCount === 0 && pdfState.unmapped === 0,
     JSON.stringify({ mapped: pdfState.mapped, unmapped: pdfState.unmapped, mismatches: pdfState.mismatches }));
   check('highlight has a real rectangle over the page', pdfState.rectOk);
+  const zoom = await viewer.evaluate(async () => {
+    const $ = (id) => document.getElementById(id);
+    const vw = $('viewer');
+    const page2 = globalThis.__screensayViewer.pages[1].el;
+    vw.scrollTo({ top: page2.offsetTop - 12, behavior: 'auto' });
+    await new Promise((r) => setTimeout(r, 500));
+    const before = { page: $('pageNum').value, zoom: $('zoomLabel').textContent };
+    $('zoomIn').click();
+    await new Promise((r) => setTimeout(r, 900));
+    const after = { page: $('pageNum').value, zoom: $('zoomLabel').textContent };
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((r) => setTimeout(r, 900));
+    const afterResize = { page: $('pageNum').value, zoom: $('zoomLabel').textContent };
+    return { before, after, afterResize };
+  });
+  check('zooming keeps the page you were on',
+    zoom.before.page === '2' && zoom.after.page === '2', JSON.stringify(zoom));
+  check('zooming actually changes the scale', zoom.before.zoom !== zoom.after.zoom, JSON.stringify(zoom));
+  check('a window resize does not undo a zoom you chose',
+    zoom.afterResize.zoom === zoom.after.zoom, JSON.stringify(zoom));
+
   check('a word hyphenated across lines highlights both halves',
     (pdfState.spanned || []).some((x) => x.want === 'interrupt' && /inter.?rupt/.test(x.got)),
     JSON.stringify(pdfState.spanned));
@@ -585,6 +606,47 @@ try {
   check('no popup errors while doing all that', popErrors.length === 0, popErrors.join(' | '));
   await pop.close();
   await sw.evaluate(async () => Say.settings.set({ autoScroll: true }));
+
+  // ---- settings must reach the engine on a handover --------------------
+  // A standalone config message is dropped while another tab still owns the
+  // engine, so the settings travel with the speak request.
+  console.log('\nSettings on handover');
+  const cfg = await sw.evaluate(async (a, b) => {
+    const ask = (id, cmd) => chrome.tabs.sendMessage(id, {
+      target: Say.TARGET.READER, type: Say.MSG.READER_CMD, cmd,
+    }).catch(() => null);
+    const list = await toEngine({ type: Say.MSG.GET_VOICES });
+    const voices = Say.curateVoices((list && list.voices) || [], true)
+      .filter((v) => v.localService);
+    await ask(a, 'stop'); await ask(b, 'stop');
+
+    await Say.settings.set({ rate: 1, voiceURI: voices[0] ? voices[0].voiceURI : '' });
+    await new Promise((r) => setTimeout(r, 400));
+    await ask(a, 'restart');
+    await new Promise((r) => setTimeout(r, 1200));
+    const first = await toEngine({ type: Say.MSG.GET_STATE });
+
+    // Change the settings, then start the *other* tab.
+    await Say.settings.set({ rate: 2.5, voiceURI: voices[1] ? voices[1].voiceURI : '' });
+    await new Promise((r) => setTimeout(r, 400));
+    await ask(b, 'restart');
+    await new Promise((r) => setTimeout(r, 1400));
+    const second = await toEngine({ type: Say.MSG.GET_STATE });
+    await ask(a, 'stop'); await ask(b, 'stop');
+    return {
+      distinctVoices: voices.length >= 2,
+      firstRate: first && first.cfg && first.cfg.rate,
+      secondRate: second && second.cfg && second.cfg.rate,
+      firstVoice: first && first.cfg && first.cfg.voiceURI,
+      secondVoice: second && second.cfg && second.cfg.voiceURI,
+      wantFirst: voices[0] && voices[0].voiceURI,
+      wantSecond: voices[1] && voices[1].voiceURI,
+    };
+  }, tabId, tab2);
+  check('the first tab speaks with the chosen rate', cfg.firstRate === 1, JSON.stringify(cfg));
+  check('a tab taking over applies the current rate', cfg.secondRate === 2.5, JSON.stringify(cfg));
+  check('and the current voice', !cfg.distinctVoices || cfg.secondVoice === cfg.wantSecond,
+    JSON.stringify(cfg));
 
   // ---- the reset button has to actually recover a stuck engine ---------
   console.log('\nReset the reader');

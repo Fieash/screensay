@@ -255,15 +255,17 @@
       catch { this.port = null; return false; }
     }
 
-    _sendConfig() {
+    _config() {
       const s = this.settings;
-      this._send(M.ENGINE_CONFIG, {
+      return {
         voiceURI: s.voiceURI || '',
         rate: Say.clampRate(s.rate),
         pitch: s.pitch,
         volume: s.volume,
-      });
+      };
     }
+
+    _sendConfig() { this._send(M.ENGINE_CONFIG, this._config()); }
 
     _startHeartbeat() {
       this._stopHeartbeat();
@@ -357,8 +359,10 @@
       }
       this.queueEnd = tok.u + items.length - 1;
 
-      this._sendConfig();
-      this._send(M.ENGINE_SPEAK, { reset: true, gen: this.gen, items });
+      // The settings ride along with the request. A standalone config
+      // message is dropped while another tab still owns the engine, which
+      // would leave this one speaking at the previous tab's voice and rate.
+      this._send(M.ENGINE_SPEAK, { reset: true, gen: this.gen, items, config: this._config() });
       this._highlight();
       this._armStartWatch();
       this.emit();
@@ -523,6 +527,9 @@
           this._started = true;
           this._startRetries = 0;
           this._engineRebuilt = false;
+          // Speech is flowing again, so the recovery budget is spent fairly.
+          // A voice with no word events would never reset it otherwise.
+          this._drainRetries = 0;
           if (this._startTimer) { clearTimeout(this._startTimer); this._startTimer = null; }
           this._armWordWatch();
           if (this.estimate) this._startTicker();
@@ -749,6 +756,18 @@
       }
 
       if (this.settings.autoScroll) this._scrollIntoView();
+    }
+
+    /**
+     * Re-resolve the highlight after the host's layout changed, for instance
+     * when the PDF viewer rebuilds its pages at a new zoom. Pass false to
+     * leave the scroll position alone: the caller usually wants to keep the
+     * page the reader is looking at, not jump to the spoken word.
+     */
+    refreshHighlight(scroll) {
+      const want = this.settings.autoScroll;
+      if (scroll === false) this.settings.autoScroll = false;
+      try { this._highlight(); } finally { this.settings.autoScroll = want; }
     }
 
     _scrollIntoView() {

@@ -269,7 +269,52 @@ const results = await withPage(async (page) => {
     };
   });
 
-  return { r, click, resume, atEnd, voices, gap, toggles };
+  // ---------------------------------------------------- reading a selection
+  const selection = await page.evaluate(async () => {
+    const Say = globalThis.Say;
+    const settings = await Say.settings.get();
+    const sel = window.getSelection();
+    const ps = [...document.querySelectorAll('article p')].filter((p) => p.textContent.length > 60);
+
+    const range = document.createRange();
+    range.setStart(ps[0].firstChild, 10);
+    range.setEnd(ps[1].firstChild, 30);
+    sel.removeAllRanges(); sel.addRange(range);
+    const { blocks } = Say.extract.fromSelection(sel, settings);
+
+    const rd = new Say.Reader({ doc: document, pageUrl: 'http://x/sel', settings });
+    rd.setBlocks(blocks);
+    let mapped = 0, wrong = 0;
+    rd.cursor = -1;
+    for (let gi = 0; gi < rd.tokens.length; gi++) {
+      rd._setCursor(gi);
+      const t = rd.tokens[gi];
+      const want = rd.blocks[t.bi].text.slice(t.s, t.e);
+      const got = rd.hl.wordRange ? rd.hl.wordRange.toString() : null;
+      if (got === want) mapped++; else wrong++;
+    }
+    rd.hl.destroy();
+
+    // One text node only.
+    const r2 = document.createRange();
+    r2.setStart(ps[0].firstChild, 5);
+    r2.setEnd(ps[0].firstChild, 25);
+    sel.removeAllRanges(); sel.addRange(r2);
+    const small = Say.extract.fromSelection(sel, settings);
+    const wantSmall = r2.toString();
+    sel.removeAllRanges();
+
+    return {
+      texts: blocks.map((b) => b.text),
+      tokens: rd.tokens.length, mapped, wrong,
+      smallBlocks: small.blocks.length,
+      smallText: small.blocks.map((b) => b.text).join(' '),
+      wantSmall,
+      empty: Say.extract.fromSelection(window.getSelection(), settings).blocks.length,
+    };
+  });
+
+  return { r, click, resume, atEnd, voices, gap, toggles, selection };
 });
 
 // ------------------------------------------------------------ word spacing
@@ -334,6 +379,21 @@ check('re-anchors after the page changes', resume.shiftedGi != null && resume.sh
   JSON.stringify(resume));
 check('re-anchored to the same word', resume.wordAfter === resume.wordBefore,
   `${resume.wordAfter} vs ${resume.wordBefore}`);
+
+console.log('\nReading a selection');
+const S = results.selection;
+check('only the selected paragraphs are read', S.texts.length === 2, JSON.stringify(S.texts));
+check('no table scaffolding leaks in',
+  !S.texts.some((t) => /^Table:|^Row \d/.test(t)), JSON.stringify(S.texts));
+check('no empty labels are spoken',
+  !S.texts.some((t) => /: \.|: blank/.test(t)), JSON.stringify(S.texts));
+check('every selected word maps to its own characters',
+  S.wrong === 0 && S.mapped === S.tokens && S.tokens > 10,
+  JSON.stringify({ tokens: S.tokens, mapped: S.mapped, wrong: S.wrong }));
+check('a selection inside one text node reads just that text',
+  S.smallBlocks === 1 && S.smallText.replace(/\.$/, '') === S.wantSmall,
+  JSON.stringify({ got: S.smallText, want: S.wantSmall }));
+check('an empty selection reads nothing', S.empty === 0, String(S.empty));
 
 console.log('\nClicking text that is not read');
 check('a click in a skipped block resolves forward, not to the top',

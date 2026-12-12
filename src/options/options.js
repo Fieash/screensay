@@ -173,13 +173,12 @@
     chrome.runtime.onMessage.addListener(listener);
     const port = chrome.runtime.connect({ name: 'screensay-reader' });
     port.postMessage({
-      type: M.ENGINE_CONFIG,
-      voiceURI: settings.voiceURI,
-      rate: settings.rate, pitch: settings.pitch, volume: settings.volume,
-    });
-    port.postMessage({
       type: M.ENGINE_SPEAK, reset: true, gen: 1,
       items: [{ id: 0, gen: 1, text: sample, offset: 0 }],
+      config: {
+        voiceURI: settings.voiceURI,
+        rate: settings.rate, pitch: settings.pitch, volume: settings.volume,
+      },
     });
     setTimeout(() => {
       chrome.runtime.onMessage.removeListener(listener);
