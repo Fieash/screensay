@@ -1,4 +1,4 @@
-/* screensay — speech engine, hosted in an offscreen document.
+/* screensay: speech engine, hosted in an offscreen document.
  *
  * Lives here rather than in the service worker so that audio survives the
  * worker being recycled, keeps playing when the user switches tabs, and can
@@ -54,9 +54,15 @@
     const u = new SpeechSynthesisUtterance(item.text);
     const v = pickVoice();
     if (v) { u.voice = v; u.lang = v.lang; }
-    u.rate = Math.min(10, Math.max(0.1, Number(cfg.rate) || 1));
-    u.pitch = Math.min(2, Math.max(0, Number(cfg.pitch) == null ? 1 : Number(cfg.pitch)));
-    u.volume = Math.min(1, Math.max(0, Number(cfg.volume) == null ? 1 : Number(cfg.volume)));
+    // SpeechSynthesisUtterance rejects a non-finite value, which would throw
+    // here and leave the queue stuck, so every value gets a finite default.
+    const num = (v, dflt, lo, hi) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt;
+    };
+    u.rate = num(cfg.rate, 1, 0.1, 10);
+    u.pitch = num(cfg.pitch, 1, 0, 2);
+    u.volume = num(cfg.volume, 1, 0, 1);
 
     const myGen = item.gen;
     const id = item.id;
@@ -84,7 +90,9 @@
     u.onend = () => finish(M.EV_END);
     u.onerror = (e) => {
       const err = (e && e.error) || 'unknown';
-      if (err === 'interrupted' || err === 'canceled') { settled = true; pending.delete(id); return; }
+      if (settled) return;
+      settled = true;
+      if (err === 'interrupted' || err === 'canceled') { pending.delete(id); return; }
       pending.delete(id);
       if (myGen !== gen) return;
       emit(M.EV_ERROR, {

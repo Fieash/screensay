@@ -1,4 +1,4 @@
-/* screensay — page-side host: builds the text model, owns the reader, draws the
+/* screensay: page-side host. Builds the text model, owns the reader, draws the
  * on-page controls, and handles click-to-start. Injected on demand so pages
  * you never read cost nothing. */
 (() => {

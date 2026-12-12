@@ -1,4 +1,4 @@
-/* screensay — turn a DOM (or a selection) into ordered, readable blocks.
+/* screensay: turn a DOM (or a selection) into ordered, readable blocks.
  *
  * A block is one speakable paragraph:
  *   { kind, text, lang, pieces: [{ t0, t1, node, no }], linkChars, el }
@@ -36,9 +36,9 @@
      *  `mk(offsetInStr)` returns the per-piece DOM payload.
      *
      *  A separating space is inserted only where the source actually had
-     *  whitespace. Markup that splits a word -- `Super<b>conductors</b>`,
-     *  `co<wbr>axial`, `<span>1</span>,<span>234</span>` -- therefore stays
-     *  one word instead of becoming two. */
+     *  whitespace. Markup that splits a word therefore stays one word.
+     *  Examples: `Super<b>conductors</b>`, `co<wbr>axial`, and
+     *  `<span>1</span>,<span>234</span>`. */
     text(str, mk, inLink) {
       if (!str) return;
       const b = this.open();
@@ -453,12 +453,16 @@
       }
       // Not inside a recorded run (clicked whitespace or a skipped node):
       // fall back to the first piece at or after this node in document order.
+      // `a.compareDocumentPosition(b)` reports where b sits relative to a, so
+      // PRECEDING here means the clicked node comes before this piece, which
+      // is exactly the piece wanted.
       for (let i = 0; i < blocks.length; i++) {
         for (const p of blocks[i].pieces) {
           if (!p.node || !p.node.compareDocumentPosition) continue;
           const rel = p.node.compareDocumentPosition(node);
-          if (p.node === node || (rel & Node.DOCUMENT_POSITION_PRECEDING)) continue;
-          return { block: i, offset: p.t0 };
+          if (p.node === node || (rel & Node.DOCUMENT_POSITION_PRECEDING)) {
+            return { block: i, offset: p.t0 };
+          }
         }
       }
       return null;

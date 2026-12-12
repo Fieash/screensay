@@ -1,4 +1,4 @@
-/* screensay — optional LLM cleanup pass (off by default, bring your own key).
+/* screensay: optional LLM cleanup pass. Off by default, bring your own key.
  *
  * Heuristics in src/core/extract.js already drop nav/header/footer chrome and
  * serialise tables. This pass is for the leftovers: image credits mixed into
@@ -35,7 +35,7 @@
     'reading. Keep every fact and all the original wording you can; never summarise,',
     'translate, or add commentary.',
     '',
-    'Leave ordinary body text, headings, quotes and list items alone — do not list them.',
+    'Leave ordinary body text, headings, quotes and list items alone. Do not list them.',
     'If nothing needs changing, return {"blocks":[]}.',
   ].join('\n');
 

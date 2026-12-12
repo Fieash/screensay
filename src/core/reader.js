@@ -1,4 +1,4 @@
-/* screensay — the reader: owns the text model, drives the speech engine through
+/* screensay: the reader. Owns the text model, drives the speech engine through
  * the service worker, and keeps the highlight in sync with the voice.
  *
  * Word sync has two modes:
@@ -18,6 +18,7 @@
   const NO_START_MS = 2500;      // after this, assume the utterance never began
   const DEFAULT_CPS = 14.5;     // characters per second at rate 1.0
   const TICK_MS = 60;
+  const MAX_DRAIN_RETRIES = 3;  // an engine that drains at once must not loop
 
   class Reader {
     constructor(opts) {
@@ -55,6 +56,7 @@
       this._started = false;
       this._startRetries = 0;
       this._startTimer = null;
+      this._drainRetries = 0;
 
       this.hl = new Say.Highlighter(this.doc, this.settings);
       this._save = Say.throttle(() => this._saveNow(), 1500);
@@ -65,7 +67,7 @@
     setBlocks(blocks) {
       // Utterances already queued were cut using the previous settings, so
       // their ids mean nothing against the list we are about to build.
-      // Orphan those events and remember the word -- not the index -- that
+      // Orphan those events. Remember the word, not the index, that
       // playback had reached.
       const wasPlaying = this.state === 'playing';
       const at = this.tokens[this.cursor] || null;
@@ -86,6 +88,10 @@
         bl.sentences = Say.tok.sentences(bl.text, lang);
         bl.tokStart = this.tokens.length;
         const chunks = Say.tok.chunks(bl.text, bl.sentences, chunkChars);
+        // Words and chunks are both sorted by start offset, so one walk
+        // through the words assigns them all. Re-scanning the word list for
+        // every chunk would be quadratic on a very long block.
+        let wi = 0;
         for (const ch of chunks) {
           const u = {
             bi, s: ch.s, e: ch.e,
@@ -93,8 +99,9 @@
             t0: this.tokens.length, t1: this.tokens.length,
           };
           const ui = this.units.length;
-          for (const w of words) {
-            if (w.s < ch.s || w.s >= ch.e) continue;
+          while (wi < words.length && words[wi].s < ch.s) wi++;
+          while (wi < words.length && words[wi].s < ch.e) {
+            const w = words[wi++];
             this.tokens.push({ bi, s: w.s, e: Math.min(w.e, ch.e), u: ui });
           }
           u.t1 = this.tokens.length;
@@ -115,8 +122,13 @@
       this.cursor = Math.min(this.cursor, Math.max(0, this.tokens.length - 1));
 
       // Resume speaking against the new chunking from the same word.
-      if (wasPlaying && this.tokens.length) this._startAt(this.cursor);
-      else this.emit();
+      if (wasPlaying && this.tokens.length) {
+        this._startAt(this.cursor);
+      } else {
+        // Nothing left to read: do not sit in a playing state for ever.
+        if (wasPlaying) this.state = 'idle';
+        this.emit();
+      }
       return this.tokens.length;
     }
 
@@ -223,6 +235,7 @@
       this.port = null;
       this._stopTicker();
       this._stopHeartbeat();
+      this._stopWordWatch();
       if (this._startTimer) { clearTimeout(this._startTimer); this._startTimer = null; }
       this.gen++;
       this.state = this.state === 'playing' || this.state === 'paused' ? 'idle' : this.state;
@@ -306,6 +319,7 @@
       this.state = 'idle';
       if (this._startTimer) { clearTimeout(this._startTimer); this._startTimer = null; }
       this._started = false;
+      this._stopWordWatch();
       this._stopTicker();
       this._stopHeartbeat();
       if (this._everStarted) this._send(M.ENGINE_STOP, {});
@@ -430,10 +444,19 @@
     startFromDom(node, offset, autoplay) {
       const loc = Say.extract.locate(this.blocks, node, offset);
       if (!loc) return false;
-      const bl = this.blocks[loc.block];
+      let bl = this.blocks[loc.block];
+      let offsetIn = loc.offset;
+      // The block may hold no words at all (a label, a lone symbol). Move to
+      // the next block that has some, rather than clamping to the last word
+      // of the document.
+      for (let n = loc.block; bl && bl.tokEnd <= bl.tokStart; n++) {
+        bl = this.blocks[n + 1];
+        offsetIn = 0;
+      }
+      if (!bl) return false;
       let gi = bl.tokStart;
       for (let i = bl.tokStart; i < bl.tokEnd; i++) {
-        if (this.tokens[i].e > loc.offset) { gi = i; break; }
+        if (this.tokens[i].e > offsetIn) { gi = i; break; }
         gi = i;
       }
       return this.seekToken(gi, autoplay !== false);
@@ -494,6 +517,7 @@
         }
         case M.EV_WORD: {
           this.gotWordEvent = true;
+          this._drainRetries = 0;
           if (this.estimate) { this.estimate = false; this._stopTicker(); }
           this._onWord(msg.id, msg.charIndex | 0, msg.charLength | 0);
           break;
@@ -511,9 +535,22 @@
         }
         case M.EV_DRAINED: {
           // The engine's queue is empty. If text remains, an utterance was
-          // dropped rather than the document being finished: carry on.
+          // dropped rather than the document being finished: continue. Cap
+          // the retries, because an engine that drains instantly would
+          // otherwise restart for ever.
           if (this.queueEnd < this.units.length - 1 && this.state === 'playing') {
-            this._startAt(this.cursor);
+            if (this._drainRetries < MAX_DRAIN_RETRIES) {
+              this._drainRetries++;
+              this._startAt(this.cursor, true);
+              break;
+            }
+            this.lastError = 'The speech engine stopped early. Press play to try again.';
+            this.state = 'idle';
+            this._stopTicker();
+            this._stopHeartbeat();
+            this._stopWordWatch();
+            this.hl.clear();
+            this.emit();
             break;
           }
           this.state = 'ended';
@@ -574,12 +611,20 @@
       }
     }
 
+    _stopWordWatch() {
+      if (this._wordTimer) { clearTimeout(this._wordTimer); this._wordTimer = null; }
+    }
+
     _armWordWatch() {
-      if (this._wordTimer) clearTimeout(this._wordTimer);
+      this._stopWordWatch();
+      const gen = this.gen;
       this._wordTimer = setTimeout(() => {
         this._wordTimer = null;
+        // A restart since this timer was armed makes it meaningless: the new
+        // generation may well report word boundaries.
+        if (this.gen !== gen) return;
         if (this.gotWordEvent || this.state !== 'playing') return;
-        // This voice does not report word boundaries — estimate instead.
+        // This voice reports no word boundaries. Estimate instead.
         this.estimate = true;
         this._startTicker();
         this.emit();
@@ -638,7 +683,7 @@
       return { node: res.node, offset: base + hit.within };
     }
 
-    /** Nearest mapped position inside [from, to] — used for sentences. */
+    /** Nearest mapped position inside [from, to]. Used for sentences. */
     _domClamped(bl, from, to) {
       let a = this._dom(bl, from);
       if (!a) {
@@ -657,7 +702,9 @@
     }
 
     _highlight() {
-      if (!this.ready || !this.settings.highlightWord) return;
+      const wantWord = this.settings.highlightWord;
+      const wantSentence = this.settings.highlightSentence;
+      if (!this.ready || (!wantWord && !wantSentence)) return;
       const tok = this.tokens[this.cursor];
       if (!tok) return;
       const bl = this.blocks[tok.bi];
@@ -666,23 +713,27 @@
       // whole element instead of a word that would land in the wrong place.
       if ((!bl.pieces || !bl.pieces.length) && bl.el) {
         this.hl._clearOne('word');
-        if (this.settings.highlightSentence) {
+        if (wantSentence) {
           this.hl.sentence({ node: bl.el, offset: 0 }, { node: bl.el, offset: bl.el.childNodes.length });
         }
         if (this.settings.autoScroll) this._scrollIntoView();
         return;
       }
 
-      if (this.settings.highlightSentence) {
+      if (wantSentence) {
         const si = Say.tok.spanAt(bl.sentences, tok.s);
         const sent = si >= 0 ? bl.sentences[si] : null;
         const span = sent ? this._domClamped(bl, sent.s, Math.min(sent.e, bl.text.length)) : null;
         if (span) this.hl.sentence(span.a, span.b); else this.hl._clearOne('sentence');
       }
 
-      const a = this._dom(bl, tok.s);
-      const b = this._dom(bl, tok.e);
-      if (a && b) this.hl.word(a, b); else this.hl._clearOne('word');
+      if (wantWord) {
+        const a = this._dom(bl, tok.s);
+        const b = this._dom(bl, tok.e);
+        if (a && b) this.hl.word(a, b); else this.hl._clearOne('word');
+      } else {
+        this.hl._clearOne('word');
+      }
 
       if (this.settings.autoScroll) this._scrollIntoView();
     }

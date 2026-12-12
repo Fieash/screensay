@@ -1,4 +1,4 @@
-/* screensay — settings page. */
+/* screensay: settings page. */
 (() => {
   'use strict';
   const Say = globalThis.Say;
@@ -119,7 +119,7 @@
         if (!ok) {
           patch.ai.enabled = false;
           $('aiEnabled').checked = false;
-          toast('Permission declined — AI cleanup stays off');
+          toast('Permission declined. AI cleanup stays off');
         }
       }
     }

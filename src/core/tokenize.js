@@ -1,4 +1,4 @@
-/* screensay — word / sentence / utterance segmentation.
+/* screensay: word, sentence and utterance segmentation.
  * Uses Intl.Segmenter so word boundaries match what the speech engine
  * reports, and so non-space-delimited languages still work. */
 (() => {
@@ -107,7 +107,7 @@
           }
           if (cut < 0) {
             for (let i = s + max; i > s + Math.round(max * 0.4); i--) {
-              if (/[,;:—–)\]]/.test(text[i])) { cut = i + 1; break; }
+              if (/[,;:\u2014\u2013)\]]/.test(text[i])) { cut = i + 1; break; }
             }
           }
           if (cut < 0 || cut >= e) cut = s + max;

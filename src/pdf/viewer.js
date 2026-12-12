@@ -1,4 +1,4 @@
-/* screensay — PDF reader.
+/* screensay: PDF reader.
  *
  * Chrome's built-in PDF viewer is a closed plugin that extensions cannot read,
  * so PDFs get their own viewer built on pdf.js. Text is taken from the PDF's
@@ -248,7 +248,7 @@ async function openDocument(source, name) {
 
   state.docName = name || 'document.pdf';
   $('docName').textContent = state.docName;
-  document.title = state.docName + ' — screensay';
+  document.title = state.docName + ' - screensay';
   $('pageCount').textContent = '/ ' + state.pdf.numPages;
   $('pageNum').max = String(state.pdf.numPages);
 
@@ -273,7 +273,7 @@ async function openDocument(source, name) {
 
   const chars = blocks.reduce((n, b) => n + b.text.length, 0);
   if (!blocks.length) {
-    toast('No text layer in this PDF — it is probably a scan, which needs OCR.', 7000);
+    toast('No text layer in this PDF. It is probably a scan, which needs OCR.', 7000);
   } else {
     toast(
       `${state.pdf.numPages} page${state.pdf.numPages === 1 ? '' : 's'}, ` +

@@ -1,4 +1,4 @@
-/* screensay — service worker.
+/* screensay: service worker.
  * Thin router: owns the offscreen speech engine's lifecycle, relays reader
  * commands and engine events, injects the reader on demand, opens PDFs in the
  * bundled viewer, and makes the optional LLM cleanup request (which needs a
@@ -52,9 +52,9 @@ let resetting = false;
 
 /**
  * The "it is stuck" button. Stops every reader, throws the speech engine away
- * and builds a new one -- which is the only way to clear a wedged
- * SpeechSynthesis queue -- then reloads the reader on this tab. Settings and
- * saved positions are untouched.
+ * and builds a new one. That is the only way to clear a wedged
+ * SpeechSynthesis queue. It then reloads the reader on this tab.
+ * Settings and saved positions are untouched.
  */
 async function hardReset(tabId) {
   resetting = true;

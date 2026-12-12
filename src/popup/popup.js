@@ -1,4 +1,4 @@
-/* screensay — popup controls. */
+/* screensay: popup controls. */
 (() => {
   'use strict';
   const Say = globalThis.Say;

@@ -1,4 +1,4 @@
-/* screensay — PDF text analysis: positioned text items -> lines -> paragraphs,
+/* screensay: PDF text analysis. Positioned text items to lines to paragraphs,
  * with running headers, running footers and page numbers removed.
  *
  * Kept free of any pdf.js import and of the DOM so it can be unit-tested
@@ -62,7 +62,7 @@
     return lines.filter((l) => l.text);
   }
 
-  const PAGE_NUM_RE = /^(?:page\s*)?[ivxlcdm\d]{1,7}(?:\s*(?:\/|of|–|—|-)\s*[ivxlcdm\d]{1,7})?[.)]?$/i;
+  const PAGE_NUM_RE = /^(?:page\s*)?[ivxlcdm\d]{1,7}(?:\s*(?:\/|of|\u2013|\u2014|-)\s*[ivxlcdm\d]{1,7})?[.)]?$/i;
 
   /** Mark running headers/footers and page numbers for removal.
    *  A line in the top/bottom band is dropped when the same shape (digits

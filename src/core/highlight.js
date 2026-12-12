@@ -1,4 +1,4 @@
-/* screensay — word / sentence highlighting via the CSS Custom Highlight API.
+/* screensay: word and sentence highlighting via the CSS Custom Highlight API.
  * Nothing in the page's DOM is modified, so layout, React trees and text
  * selection are all untouched. Two live Ranges get mutated in place. */
 (() => {

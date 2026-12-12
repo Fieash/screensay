@@ -2,7 +2,8 @@
 
 screensay is a Chrome extension. It reads a web page or a PDF aloud. It
 highlights each word at the moment the voice speaks that word. The extension is
-free. The source code is open. It sends no data to any server.
+free, its completey built with Claude. I wanted to make this because I read faster
+with TTS and just wanted something that goes up to 4x speed.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐

@@ -1,4 +1,4 @@
-/* screensay — shared constants and settings helpers.
+/* screensay: shared constants and settings helpers.
  * Loaded as a classic script in every context (content script, service worker,
  * offscreen document, popup, options, PDF viewer) and hangs everything off a
  * single `Say` global so no bundler is needed. */

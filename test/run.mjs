@@ -219,7 +219,57 @@ const results = await withPage(async (page) => {
     };
   });
 
-  return { r, click, resume, atEnd, voices };
+  // -------------------------------- clicking text that is not read aloud
+  const gap = await page.evaluate(async () => {
+    const Say = globalThis.Say;
+    const settings = await Say.settings.get();
+    const { blocks } = Say.extract.fromDocument(document, settings);
+    const reader = new Say.Reader({ doc: document, pageUrl: location.href, settings });
+    reader.setBlocks(blocks);
+
+    // The code block is skipped, so it owns no piece. A click inside it must
+    // land on the next block that is read, not at the top of the page.
+    const code = document.querySelector('pre code').firstChild;
+    const loc = Say.extract.locate(blocks, code, 5);
+    reader.cursor = 0;
+    const started = reader.startFromDom(code, 5, false);
+    const tok = reader.tokens[reader.cursor];
+    const blockquote = blocks.findIndex((b) => /ocean is patient/.test(b.text));
+    return {
+      locBlock: loc && loc.block,
+      blockquote,
+      started,
+      landedOn: tok ? reader.blocks[tok.bi].text.slice(0, 30) : null,
+      landedBlock: tok ? tok.bi : null,
+    };
+  });
+
+  // ------------------------------- the two highlight toggles are separate
+  const toggles = await page.evaluate(async () => {
+    const Say = globalThis.Say;
+    const base = await Say.settings.get();
+    const make = (over) => {
+      const r = new Say.Reader({
+        doc: document, pageUrl: 'http://x/toggles',
+        settings: Object.assign({}, base, over),
+      });
+      const { blocks } = Say.extract.fromDocument(document, r.settings);
+      r.setBlocks(blocks);
+      r.cursor = 12;
+      r._highlight();
+      const out = { word: !!r.hl.wordRange, sentence: !!r.hl.sentRange };
+      r.hl.destroy();
+      return out;
+    };
+    return {
+      both: make({ highlightWord: true, highlightSentence: true }),
+      sentenceOnly: make({ highlightWord: false, highlightSentence: true }),
+      wordOnly: make({ highlightWord: true, highlightSentence: false }),
+      neither: make({ highlightWord: false, highlightSentence: false }),
+    };
+  });
+
+  return { r, click, resume, atEnd, voices, gap, toggles };
 });
 
 // ------------------------------------------------------------ word spacing
@@ -284,6 +334,27 @@ check('re-anchors after the page changes', resume.shiftedGi != null && resume.sh
   JSON.stringify(resume));
 check('re-anchored to the same word', resume.wordAfter === resume.wordBefore,
   `${resume.wordAfter} vs ${resume.wordBefore}`);
+
+console.log('\nClicking text that is not read');
+check('a click in a skipped block resolves forward, not to the top',
+  results.gap.locBlock > 0 && results.gap.locBlock === results.gap.blockquote,
+  JSON.stringify(results.gap));
+check('and playback starts on that next block',
+  results.gap.started && /ocean is patient/.test(results.gap.landedOn || ''),
+  JSON.stringify(results.gap));
+
+console.log('\nHighlight toggles');
+check('both on highlights word and sentence',
+  results.toggles.both.word && results.toggles.both.sentence, JSON.stringify(results.toggles.both));
+check('sentence highlight works with the word highlight off',
+  !results.toggles.sentenceOnly.word && results.toggles.sentenceOnly.sentence,
+  JSON.stringify(results.toggles.sentenceOnly));
+check('word highlight works with the sentence highlight off',
+  results.toggles.wordOnly.word && !results.toggles.wordOnly.sentence,
+  JSON.stringify(results.toggles.wordOnly));
+check('both off highlights nothing',
+  !results.toggles.neither.word && !results.toggles.neither.sentence,
+  JSON.stringify(results.toggles.neither));
 
 console.log('\nVoice curation');
 const V = results.voices;
