@@ -15,6 +15,22 @@
   let voices = [];
   let resetAt = 0;
 
+  /**
+   * Empty the queue and leave it ready to speak again.
+   *
+   * SpeechSynthesis pause state is global, not per utterance, so a tab that
+   * paused leaves the engine paused for whichever tab speaks next. Calling
+   * cancel() while paused wedges Chrome's queue: speaking stays true, no
+   * audio is produced and no event ever fires. Clearing the pause on both
+   * sides of the cancel is what keeps the queue usable.
+   */
+  function clearQueue() {
+    if (!synth) return;
+    try { if (synth.paused) synth.resume(); } catch {}
+    try { synth.cancel(); } catch {}
+    try { if (synth.paused) synth.resume(); } catch {}
+  }
+
   // ---- voices -----------------------------------------------------------
   function loadVoices() {
     voices = synth ? synth.getVoices() || [] : [];
@@ -118,8 +134,7 @@
     if (msg.reset) {
       gen = msg.gen;
       pending = new Set();
-      if (synth.paused) synth.resume();
-      synth.cancel();
+      clearQueue();
       resetAt = Date.now();
       // Chrome occasionally drops a `speak()` issued in the same task as
       // `cancel()`, so give the queue a moment to clear.
@@ -127,6 +142,9 @@
       setTimeout(() => {
         if (gen !== msg.gen) return;
         for (const it of items) speakItem(it);
+        // A queue that starts out paused never reports a start, so check
+        // once more now that something is in it.
+        try { if (synth.paused) synth.resume(); } catch {}
       }, 60);
       return;
     }
@@ -152,7 +170,7 @@
       case M.ENGINE_STOP:
         gen = -1;
         pending = new Set();
-        if (synth) { if (synth.paused) synth.resume(); synth.cancel(); }
+        clearQueue();
         break;
       case M.ENGINE_PAUSE:
         if (synth && synth.speaking && !synth.paused) synth.pause();

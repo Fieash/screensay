@@ -268,6 +268,16 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
         respond({ ok: true });
         return;
       }
+      case M.RESET_ENGINE: {
+        // Rebuild only the speech engine, leaving the readers alone.
+        resetting = true;
+        try {
+          try { await chrome.offscreen.closeDocument(); } catch { /* none open */ }
+          await ensureOffscreen();
+        } finally { resetting = false; }
+        respond({ ok: true });
+        return;
+      }
       case M.HARD_RESET: {
         respond(await hardReset(msg.tabId));
         return;

@@ -49,7 +49,6 @@
       this._ticker = null;
       this._wordTimer = null;
       this._heartbeat = null;
-      this._pausedAt = 0;
       this._lastScroll = 0;
       this._unitStart = 0;
       this._everStarted = false;
@@ -57,6 +56,7 @@
       this._startRetries = 0;
       this._startTimer = null;
       this._drainRetries = 0;
+      this._engineRebuilt = false;
 
       this.hl = new Say.Highlighter(this.doc, this.settings);
       this._save = Say.throttle(() => this._saveNow(), 1500);
@@ -291,27 +291,31 @@
       return this.play();
     }
 
+    /**
+     * Chrome's SpeechSynthesis.pause() can leave the whole engine permanently
+     * stuck: a later speak() reports that it started, produces no audio and
+     * fires no event, and nothing short of a new document recovers it. The
+     * pause state is also global, so one tab's pause reaches every other tab.
+     * Stopping and starting again from the same word avoids all of that. The
+     * cost is that the current word is spoken again on resume.
+     */
     pause() {
       if (this.state !== 'playing') return false;
+      this.gen++;                       // orphan events from the cancelled queue
       this.state = 'paused';
-      this._pausedAt = performance.now();
+      this._started = false;
       this._stopTicker();
-      this._send(M.ENGINE_PAUSE, {});
+      this._stopWordWatch();
+      if (this._startTimer) { clearTimeout(this._startTimer); this._startTimer = null; }
+      this._send(M.ENGINE_STOP, {});
+      this._saveNow();
       this.emit();
       return true;
     }
 
     resume() {
       if (this.state !== 'paused') return false;
-      this.state = 'playing';
-      if (this._pausedAt) {
-        this._unitStart += performance.now() - this._pausedAt;
-        this._pausedAt = 0;
-      }
-      this._send(M.ENGINE_RESUME, {});
-      if (this.estimate) this._startTicker();
-      this.emit();
-      return true;
+      return this._startAt(this.cursor);
     }
 
     stop() {
@@ -344,7 +348,6 @@
       this.offsets = new Map();
       this.curUnit = tok.u;
       this._unitStart = performance.now();
-      this._pausedAt = 0;
 
       const items = [];
       const first = this.units[tok.u];
@@ -374,6 +377,16 @@
         if (!this._startRetries) {
           this._startRetries = 1;
           this._startAt(this.cursor, true);
+          return;
+        }
+        // Still silent. The engine's document can reach a state that only a
+        // new document clears, so ask for one and try once more.
+        if (!this._engineRebuilt) {
+          this._engineRebuilt = true;
+          chrome.runtime
+            .sendMessage({ target: Say.TARGET.SW + ':api', type: M.RESET_ENGINE })
+            .then(() => { if (this.state === 'playing') this._startAt(this.cursor, true); })
+            .catch(() => {});
           return;
         }
         this.lastError = 'The speech engine did not start. Press play to try again.';
@@ -507,9 +520,9 @@
         case M.EV_START: {
           this.curUnit = msg.id;
           this._unitStart = performance.now();
-          this._pausedAt = 0;
           this._started = true;
           this._startRetries = 0;
+          this._engineRebuilt = false;
           if (this._startTimer) { clearTimeout(this._startTimer); this._startTimer = null; }
           this._armWordWatch();
           if (this.estimate) this._startTicker();

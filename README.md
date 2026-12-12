@@ -194,6 +194,9 @@ network request unless you enable the AI cleanup.
 - A change of speed or of voice restarts the current utterance. Chrome cannot
   change either value during an utterance. screensay continues from the
   highlighted word.
+- Pause stops the voice and starts again from the same word, so that word is
+  spoken twice. screensay does not use Chrome's own pause, which is shared by
+  every tab and can leave the speech engine permanently stuck.
 - The popup loads the reader into the page, so the control bar becomes visible.
   Click `×` to close it.
 - One tab reads at a time. When you start in a second tab, the first tab stops.

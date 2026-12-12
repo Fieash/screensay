@@ -342,6 +342,82 @@ try {
   check('the previous tab stops', handover.every((r) => r.otherState !== 'playing'),
     JSON.stringify(handover.map((r) => r.otherState)));
 
+  // ---- a paused tab must not disable the next one -----------------------
+  // Chrome's SpeechSynthesis pause is global and can wedge the engine for
+  // good, so pausing in one tab used to kill playback in every other tab.
+  console.log('\nPausing in one tab, then reading in another');
+  const afterPause = await sw.evaluate(async (a, b) => {
+    const ask = (id, cmd) => chrome.tabs.sendMessage(id, {
+      target: Say.TARGET.READER, type: Say.MSG.READER_CMD, cmd,
+    }).catch(() => null);
+    const rounds = [];
+    for (let i = 0; i < 2; i++) {
+      await ask(a, 'stop'); await ask(b, 'stop');
+      await new Promise((r) => setTimeout(r, 300));
+      await ask(a, 'restart');
+      await new Promise((r) => setTimeout(r, 1200));
+      await ask(b, 'restart');          // b takes over, a is stopped
+      await new Promise((r) => setTimeout(r, 1200));
+      await ask(b, 'pause');            // and then b is paused
+      await new Promise((r) => setTimeout(r, 700));
+      const pausedEng = await toEngine({ type: Say.MSG.GET_STATE }).catch(() => null);
+
+      await ask(a, 'toggle');           // back to a, press play
+      await new Promise((r) => setTimeout(r, 2000));
+      const first = await ask(a, 'state');
+      await new Promise((r) => setTimeout(r, 2000));
+      const second = await ask(a, 'state');
+      const eng = await toEngine({ type: Say.MSG.GET_STATE }).catch(() => null);
+      rounds.push({
+        enginePausedWhilePaused: !!(pausedEng && pausedEng.paused),
+        state: second && second.state.state,
+        speaking: !!(eng && eng.speaking),
+        moved: (second && second.state.cursor) - (first && first.state.cursor),
+        error: second && second.state.error,
+      });
+    }
+    await ask(a, 'stop'); await ask(b, 'stop');
+    return rounds;
+  }, tabId, tab2);
+
+  console.log('      ' + afterPause.map((r) => `${r.state}/${r.speaking ? 'audio' : 'SILENT'}/+${r.moved}`).join('  '));
+  check('pause never leaves the shared engine paused',
+    afterPause.every((r) => !r.enginePausedWhilePaused), JSON.stringify(afterPause));
+  check('the other tab speaks after a pause elsewhere',
+    afterPause.every((r) => r.speaking && r.state === 'playing'), JSON.stringify(afterPause));
+  check('and its highlight advances', afterPause.every((r) => r.moved > 0),
+    JSON.stringify(afterPause));
+  check('no error is reported', afterPause.every((r) => !r.error), JSON.stringify(afterPause));
+
+  // ---- pause and resume inside one tab stay on the same word ------------
+  const pauseResume = await sw.evaluate(async (id) => {
+    const ask = (cmd) => chrome.tabs.sendMessage(id, {
+      target: Say.TARGET.READER, type: Say.MSG.READER_CMD, cmd,
+    }).catch(() => null);
+    await ask('restart');
+    await new Promise((r) => setTimeout(r, 1500));
+    await ask('pause');
+    await new Promise((r) => setTimeout(r, 300));
+    const at = (await ask('state')).state;
+    await new Promise((r) => setTimeout(r, 800));
+    const held = (await ask('state')).state;
+    await ask('play');
+    await new Promise((r) => setTimeout(r, 2000));
+    const back = (await ask('state')).state;
+    const eng = await toEngine({ type: Say.MSG.GET_STATE }).catch(() => null);
+    await ask('stop');
+    return {
+      paused: at.state, heldCursor: held.cursor === at.cursor, from: at.cursor,
+      resumedState: back.state, moved: back.cursor - at.cursor,
+      speaking: !!(eng && eng.speaking),
+    };
+  }, tabId);
+  check('pause holds its place', pauseResume.paused === 'paused' && pauseResume.heldCursor,
+    JSON.stringify(pauseResume));
+  check('resume speaks again from that word',
+    pauseResume.resumedState === 'playing' && pauseResume.speaking && pauseResume.moved > 0,
+    JSON.stringify(pauseResume));
+
   // ---- clicking word after word must not wedge the engine ---------------
   console.log('\nRapid click-to-start');
   const rapid = await sw.evaluate(async (id) => {

@@ -28,6 +28,7 @@
     GET_STATE: 'get.state',
     READER_CMD: 'reader.cmd',
     HARD_RESET: 'hard.reset',
+    RESET_ENGINE: 'reset.engine',
     ENSURE_READER: 'ensure.reader',
     AI_CLEAN: 'ai.clean',
     OPEN_PDF: 'open.pdf',
