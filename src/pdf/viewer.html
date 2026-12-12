@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>screensay PDF reader</title>
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<div id="toolbar">
+  <div class="group">
+    <span class="brand"><span class="dot"></span> screensay</span>
+    <span id="docName" class="docname">No document</span>
+  </div>
+
+  <div class="group transport">
+    <button id="prev" title="Previous sentence (Alt+Left)">&#9198;</button>
+    <button id="play" class="play" title="Play / pause (Alt+R)">&#9654;</button>
+    <button id="next" title="Next sentence (Alt+Right)">&#9197;</button>
+    <button id="slower" title="Slower (Alt+Down)">&minus;</button>
+    <span id="rateOut" class="rate">1&times;</span>
+    <button id="faster" title="Faster (Alt+Up)">+</button>
+    <select id="voice" title="Voice"></select>
+  </div>
+
+  <div class="group">
+    <button id="pageUp" title="Previous page">&#8679;</button>
+    <input id="pageNum" type="number" min="1" value="1" title="Page">
+    <span id="pageCount" class="count">/ 0</span>
+    <button id="pageDown" title="Next page">&#8681;</button>
+    <button id="zoomOut" title="Zoom out">&minus;</button>
+    <span id="zoomLabel" class="zoom">100%</span>
+    <button id="zoomIn" title="Zoom in">+</button>
+    <button id="openFile" title="Open a local PDF">Open&hellip;</button>
+  </div>
+</div>
+
+<div id="progress"><div id="progressFill"></div></div>
+
+<div id="viewer" tabindex="0">
+  <div id="pages"></div>
+  <div id="splash">
+    <h1>screensay PDF reader</h1>
+    <p id="splashMsg">Open a PDF to have it read aloud with the current word highlighted.</p>
+    <div class="splash-actions">
+      <button class="accent" id="openFile2">Choose a PDF&hellip;</button>
+      <button id="grant" hidden>Allow access to this site</button>
+    </div>
+    <p class="small">Local files work once "Allow access to file URLs" is on for screensay,
+      or just pick a file here.</p>
+  </div>
+</div>
+
+<input type="file" id="filePicker" accept="application/pdf,.pdf" hidden>
+<div id="status"></div>
+
+<script src="../common/const.js"></script>
+<script src="../core/tokenize.js"></script>
+<script src="../core/extract.js"></script>
+<script src="../core/highlight.js"></script>
+<script src="../core/reader.js"></script>
+<script src="pdftext.js"></script>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+node_modules/
+test/.browsers/
+dist/
+.DS_Store
+test/shots/

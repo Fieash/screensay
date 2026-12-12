@@ -1,0 +1,15 @@
+{
+  "name": "screensay-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node all.mjs",
+    "test:core": "node run.mjs",
+    "test:pdf": "node run-pdf.mjs",
+    "test:e2e": "node e2e.mjs",
+    "setup": "npx --yes @puppeteer/browsers install chrome@stable --path ./.browsers"
+  },
+  "dependencies": {
+    "puppeteer-core": "^24.10.0"
+  }
+}

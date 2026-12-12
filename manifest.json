@@ -1,0 +1,71 @@
+{
+  "manifest_version": 3,
+  "name": "screensay \u2014 read aloud with word highlighting",
+  "short_name": "screensay",
+  "version": "0.1.0",
+  "description": "Fast, free read-aloud for web pages and PDFs: accurate word highlighting, click any word to start, up to 3x speed, resumes where you left off.",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "offscreen",
+    "activeTab",
+    "scripting",
+    "contextMenus"
+  ],
+  "optional_permissions": [
+    "webNavigation"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*",
+    "file:///*"
+  ],
+  "background": {
+    "service_worker": "src/bg/service-worker.js"
+  },
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "screensay \u2014 read aloud"
+  },
+  "options_ui": {
+    "page": "src/options/options.html",
+    "open_in_tab": true
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "src/pdf/viewer.html"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; worker-src 'self'"
+  },
+  "commands": {
+    "toggle-read": {
+      "suggested_key": {
+        "default": "Alt+R"
+      },
+      "description": "Start / pause reading this page"
+    },
+    "stop-read": {
+      "suggested_key": {
+        "default": "Alt+Shift+R"
+      },
+      "description": "Stop reading"
+    },
+    "open-pdf-reader": {
+      "description": "Open the current PDF in the screensay reader"
+    }
+  }
+}

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>screensay settings</title>
+<style>
+:root {
+  --bg: #17171c; --panel: #1f1f26; --fg: #f2f2f5; --dim: #9a9aa6;
+  --accent: #ffb02e; --line: #ffffff1a;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #fbfbfc; --panel: #ffffff; --fg: #17171c; --dim: #63636f; --line: #0000001f; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 32px 20px 80px; background: var(--bg); color: var(--fg);
+  font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+.wrap { max-width: 680px; margin: 0 auto; }
+h1 { font-size: 20px; margin: 0 0 4px; display: flex; align-items: center; gap: 9px; }
+.dot { width: 12px; height: 12px; border-radius: 4px; background: var(--accent); }
+.sub { color: var(--dim); margin: 0 0 26px; font-size: 13px; }
+fieldset {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+  padding: 16px 18px; margin: 0 0 16px;
+}
+legend { padding: 0 7px; font-size: 12px; text-transform: uppercase; letter-spacing: .7px; color: var(--dim); }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 0; }
+.row + .row { border-top: 1px solid var(--line); }
+.row .label { flex: 1; min-width: 0; }
+.row .label b { display: block; font-weight: 500; }
+.row .label small { color: var(--dim); font-size: 12px; }
+input[type=range] { width: 190px; accent-color: var(--accent); }
+input[type=text], input[type=password], input[type=number], select {
+  font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; min-width: 150px;
+}
+input[type=text].wide, input[type=password].wide { width: 260px; }
+input[type=color] { width: 44px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: none; }
+input[type=checkbox] { width: 17px; height: 17px; accent-color: var(--accent); }
+output { font-variant-numeric: tabular-nums; min-width: 42px; display: inline-block; text-align: right; }
+button {
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 13px; cursor: pointer;
+}
+button:hover { border-color: #ffffff45; }
+button.accent { background: var(--accent); color: #17171c; border-color: transparent; font-weight: 600; }
+.note { color: var(--dim); font-size: 12px; margin-top: 10px; }
+.note code { background: var(--bg); padding: 1px 5px; border-radius: 5px; }
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 8px);
+  background: var(--accent); color: #17171c; font-weight: 600; font-size: 13px;
+  padding: 9px 16px; border-radius: 10px; opacity: 0; pointer-events: none;
+  transition: opacity .18s, transform .18s;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
+.hidden { display: none !important; }
+a { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1><span class="dot"></span> screensay settings</h1>
+  <p class="sub">Free and open source. Nothing leaves your machine unless you turn on the optional AI cleanup below.</p>
+
+  <fieldset>
+    <legend>Voice</legend>
+    <div class="row">
+      <div class="label"><b>Voice</b><small id="voiceNote">Voices come from your operating system.</small></div>
+      <select id="voiceURI"></select>
+    </div>
+    <div class="row">
+      <div class="label">
+        <b>Show every installed voice</b>
+        <small>Off by default, so the list holds only on-device en-GB and en-US voices:
+        those report exact word boundaries and do not stall. Turn this on for other
+        languages or for your browser's network voices.</small>
+      </div>
+      <input type="checkbox" id="allVoices">
+    </div>
+    <div class="row">
+      <div class="label"><b>Speed</b><small>Up to 4&times;.</small></div>
+      <span><input type="range" id="rate" min="0.5" max="4" step="0.05"> <output id="rateOut"></output></span>
+    </div>
+    <div class="row">
+      <div class="label"><b>Pitch</b></div>
+      <span><input type="range" id="pitch" min="0" max="2" step="0.05"> <output id="pitchOut"></output></span>
+    </div>
+    <div class="row">
+      <div class="label"><b>Volume</b></div>
+      <span><input type="range" id="volume" min="0" max="1" step="0.05"> <output id="volumeOut"></output></span>
+    </div>
+    <div class="row">
+      <div class="label"><b>Preview</b><small id="previewNote">Checks whether this voice reports word boundaries.</small></div>
+      <button id="preview">Test voice</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Highlighting</legend>
+    <div class="row">
+      <div class="label"><b>Highlight the current word</b></div>
+      <input type="checkbox" id="highlightWord">
+    </div>
+    <div class="row">
+      <div class="label"><b>Tint the current sentence</b></div>
+      <input type="checkbox" id="highlightSentence">
+    </div>
+    <div class="row">
+      <div class="label"><b>Word colour</b><small>Background and text of the spoken word.</small></div>
+      <span><input type="color" id="wordColor"> <input type="color" id="wordTextColor"></span>
+    </div>
+    <div class="row">
+      <div class="label"><b>Sentence tint</b><small>Any CSS colour; keep it translucent.</small></div>
+      <input type="text" id="sentenceColor" class="wide">
+    </div>
+    <div class="row">
+      <div class="label"><b>Keep the spoken word in view</b><small>Also on the popup, as "Scroll the page to follow along".</small></div>
+      <input type="checkbox" id="autoScroll">
+    </div>
+    <div class="row">
+      <div class="label"><b>Show the on-page control bar</b></div>
+      <input type="checkbox" id="showHud">
+    </div>
+    <div class="row">
+      <div class="label"><b>Click a word to start there</b><small>Alt+click also works on links and buttons.</small></div>
+      <input type="checkbox" id="clickToStart">
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>What gets read</legend>
+    <div class="row">
+      <div class="label"><b>Main content only</b><small>Find the article and ignore the rest of the page.</small></div>
+      <input type="checkbox" id="mainContentOnly">
+    </div>
+    <div class="row">
+      <div class="label"><b>Skip navigation, headers, footers and cookie bars</b></div>
+      <input type="checkbox" id="skipBoilerplate">
+    </div>
+    <div class="row">
+      <div class="label"><b>Read tables as sentences</b><small>"Row 1. Country: Japan. Capital: Tokyo."</small></div>
+      <input type="checkbox" id="readTables">
+    </div>
+    <div class="row">
+      <div class="label"><b>Skip code blocks</b></div>
+      <input type="checkbox" id="skipCode">
+    </div>
+    <div class="row">
+      <div class="label"><b>Utterance length</b><small>Characters per utterance. Lower reacts faster, higher sounds smoother.</small></div>
+      <input type="number" id="chunkChars" min="80" max="600" step="20">
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Resume</legend>
+    <div class="row">
+      <div class="label"><b>Remember my position on each page</b></div>
+      <input type="checkbox" id="resume">
+    </div>
+    <div class="row">
+      <div class="label"><b>Jump back to it when I press play</b></div>
+      <input type="checkbox" id="autoResume">
+    </div>
+    <div class="row">
+      <div class="label"><b>Saved positions</b><small id="progressCount"></small></div>
+      <button id="clearProgress">Clear all</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>PDFs</legend>
+    <div class="row">
+      <div class="label">
+        <b>Open PDF links in the screensay reader automatically</b>
+        <small>Needs permission to watch navigations and to fetch files from the sites you visit.
+        Without it, use the extension's popup button on a PDF tab.</small>
+      </div>
+      <input type="checkbox" id="pdfAutoOpen">
+    </div>
+    <div class="row">
+      <div class="label"><b>Access to all sites</b><small>Lets the PDF reader fetch files without asking site by site.</small></div>
+      <input type="checkbox" id="allSites">
+    </div>
+    <div class="row">
+      <div class="label"><b>Local PDF files</b><small>Turn on "Allow access to file URLs" on the extensions page, or use the viewer's file picker.</small></div>
+      <button id="openViewer">Open the PDF reader</button>
+    </div>
+  </fieldset>
+
+  <fieldset>
+    <legend>Optional AI cleanup</legend>
+    <div class="row">
+      <div class="label">
+        <b>Use a fast model to tidy extracted text</b>
+        <small>Off by default. Drops leftover running headers, page numbers and credits, and reshapes
+        awkward tables into sentences. Sends block text only &mdash; never the URL, cookies or the page itself &mdash;
+        and caches one request per page.</small>
+      </div>
+      <input type="checkbox" id="aiEnabled">
+    </div>
+    <div class="row">
+      <div class="label"><b>Provider</b></div>
+      <select id="aiProvider">
+        <option value="gemini">Google Gemini Flash</option>
+        <option value="anthropic">Anthropic Claude Haiku</option>
+      </select>
+    </div>
+    <div class="row">
+      <div class="label"><b>Model</b><small id="aiModelNote"></small></div>
+      <input type="text" id="aiModel" class="wide" placeholder="">
+    </div>
+    <div class="row">
+      <div class="label"><b>API key</b><small>Stored only in this browser's extension storage.</small></div>
+      <input type="password" id="aiKey" class="wide" placeholder="paste key">
+    </div>
+    <div class="row">
+      <div class="label"><b>Cached cleanups</b><small id="aiCacheCount"></small></div>
+      <button id="clearAiCache">Clear cache</button>
+    </div>
+    <p class="note" id="aiPermNote"></p>
+  </fieldset>
+
+  <div class="row" style="border:0;padding-top:4px">
+    <button id="reset">Reset everything to defaults</button>
+    <button class="accent" id="save">Save</button>
+  </div>
+  <p class="note">
+    Keyboard: <code>Alt+R</code> play/pause, <code>Alt+Shift+R</code> stop,
+    <code>Alt+&larr;</code>/<code>Alt+&rarr;</code> sentence, <code>Alt+&uarr;</code>/<code>Alt+&darr;</code> speed.
+    Change them at <code>chrome://extensions/shortcuts</code>.
+  </p>
+</div>
+<div id="toast"></div>
+<script src="../common/const.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

@@ -1,0 +1,89 @@
+:root {
+  --bg: #121216;
+  --panel: #1d1d23;
+  --fg: #f2f2f5;
+  --dim: #9a9aa6;
+  --accent: #ffb02e;
+  --line: #ffffff1a;
+  --page: #ffffff;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+
+#toolbar {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; padding: 7px 12px; background: var(--panel);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap;
+}
+.group { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.dot { width: 9px; height: 9px; border-radius: 3px; background: var(--accent); }
+.docname { color: var(--dim); max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+button {
+  font: inherit; color: var(--fg); background: #ffffff12;
+  border: 1px solid transparent; border-radius: 8px;
+  min-width: 30px; height: 28px; padding: 0 9px; cursor: pointer;
+}
+button:hover:not(:disabled) { background: #ffffff24; }
+button:disabled { opacity: .4; cursor: default; }
+button.play { background: var(--accent); color: #17171c; font-weight: 600; min-width: 42px; }
+button.accent { background: var(--accent); color: #17171c; font-weight: 600; height: 34px; padding: 0 16px; }
+.rate, .count, .zoom { color: var(--dim); font-variant-numeric: tabular-nums; min-width: 38px; text-align: center; }
+input[type=number] {
+  width: 54px; font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; text-align: center;
+}
+select {
+  font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; max-width: 170px;
+}
+
+#progress { flex: none; height: 3px; background: #ffffff14; }
+#progressFill { height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
+
+#viewer { flex: 1; overflow: auto; outline: none; padding: 20px 0 60px; }
+#pages { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.page {
+  position: relative; background: var(--page);
+  box-shadow: 0 2px 14px #00000066;
+}
+.page canvas { display: block; width: 100%; height: 100%; }
+.page .ph { position: absolute; inset: 0; display: grid; place-items: center; color: #b4b4bc; font-size: 12px; }
+.page .num {
+  position: absolute; right: 6px; bottom: 4px; font-size: 10px;
+  color: #00000055; pointer-events: none;
+}
+
+/* Our own text layer: invisible glyphs that make the canvas text selectable
+   and give the word highlight something real to attach to. */
+.textLayer {
+  position: absolute; inset: 0; overflow: hidden;
+  line-height: 1; text-size-adjust: none; forced-color-adjust: none;
+  transform-origin: 0 0; cursor: text;
+}
+.textLayer span {
+  position: absolute; white-space: pre; transform-origin: 0 0;
+  color: transparent; left: 0; top: 0;
+}
+.textLayer ::selection { background: #ffb02e55; }
+
+#splash { max-width: 440px; margin: 60px auto; text-align: center; color: var(--dim); }
+#splash h1 { color: var(--fg); font-size: 19px; margin: 0 0 8px; }
+#splash p { margin: 0 0 16px; }
+.splash-actions { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+.small { font-size: 12px; opacity: .8; }
+
+#status {
+  position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 8px);
+  background: var(--panel); border: 1px solid var(--line); color: var(--fg);
+  padding: 8px 14px; border-radius: 10px; font-size: 12px;
+  opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s;
+  max-width: 70vw;
+}
+#status.show { opacity: 1; transform: translate(-50%, 0); }

@@ -1,0 +1,325 @@
+/* screensay test suite. Runs the real core modules in real Chrome. */
+import { withPage } from './browser.mjs';
+
+let pass = 0, fail = 0;
+const failures = [];
+
+function check(name, cond, detail) {
+  if (cond) { pass++; console.log('  ✓ ' + name); }
+  else {
+    fail++; failures.push(name + (detail ? '\n      ' + detail : ''));
+    console.log('  ✗ ' + name + (detail ? '\n      ' + detail : ''));
+  }
+}
+
+const results = await withPage(async (page) => {
+  // ------------------------------------------------ extraction & mapping
+  const r = await page.evaluate(async () => {
+    const Say = globalThis.Say;
+    const settings = await Say.settings.get();
+    const { blocks, root } = Say.extract.fromDocument(document, settings);
+    const reader = new Say.Reader({ doc: document, pageUrl: location.href, settings });
+    reader.setBlocks(blocks);
+
+    // Walk every token the way a speech engine would, and compare the
+    // highlighted DOM range against the text we claim to be speaking.
+    const mismatches = [];
+    reader.cursor = -1;   // force the first token to highlight too
+    let mapped = 0, unmapped = 0;
+    const unmappedKinds = {};
+    for (let u = 0; u < reader.units.length; u++) {
+      const unit = reader.units[u];
+      reader.gen = 7;
+      // Register the utterance the way _startAt/_feedNext would: the reader
+      // deliberately ignores word events for anything it did not queue.
+      reader.offsets.set(u, 0);
+      for (let gi = unit.t0; gi < unit.t1; gi++) {
+        const tok = reader.tokens[gi];
+        const want = reader.blocks[tok.bi].text.slice(tok.s, tok.e);
+        reader._onEngine({
+          type: Say.MSG.EV_WORD, gen: 7, id: u,
+          charIndex: tok.s - unit.s, charLength: tok.e - tok.s,
+        });
+        if (reader.cursor !== gi) {
+          mismatches.push({ kind: 'cursor', gi, got: reader.cursor, want });
+          continue;
+        }
+        const range = reader.hl.wordRange;
+        const got = range ? range.toString() : null;
+        if (got == null) {
+          unmapped++;
+          const k = reader.blocks[tok.bi].kind;
+          unmappedKinds[k] = (unmappedKinds[k] || 0) + 1;
+        } else if (got !== want) {
+          mismatches.push({ kind: 'text', gi, want, got, block: reader.blocks[tok.bi].kind });
+        } else {
+          mapped++;
+        }
+      }
+    }
+
+    // Units must tile each block's text exactly, in order.
+    const unitGaps = [];
+    for (let i = 1; i < reader.units.length; i++) {
+      const a = reader.units[i - 1], b = reader.units[i];
+      if (a.bi === b.bi && a.e !== b.s) unitGaps.push([i, a.e, b.s]);
+    }
+    const tokenOrder = reader.tokens.every((t, i) =>
+      i === 0 || reader.tokens[i - 1].u <= t.u);
+
+    return {
+      rootTag: root ? root.tagName : null,
+      texts: blocks.map((b) => b.text),
+      kinds: blocks.map((b) => b.kind),
+      tokens: reader.tokens.length,
+      units: reader.units.length,
+      maxUnit: Math.max(...reader.units.map((u) => u.text.length)),
+      mapped, unmapped, unmappedKinds,
+      mismatches: mismatches.slice(0, 8),
+      mismatchCount: mismatches.length,
+      unitGaps,
+      tokenOrder,
+      highlightSupported: Say.HIGHLIGHT_SUPPORTED,
+      rectOk: !!reader.hl.wordRect(),
+    };
+  });
+
+  // --------------------------------------------------------- click to start
+  const click = await page.evaluate(async () => {
+    const Say = globalThis.Say;
+    const settings = await Say.settings.get();
+    const { blocks } = Say.extract.fromDocument(document, settings);
+    const reader = new Say.Reader({ doc: document, pageUrl: location.href, settings });
+    reader.setBlocks(blocks);
+
+    // Pick a word in the middle of the second paragraph and click its centre.
+    const target = 'sabotage';
+    let gi = -1;
+    for (let i = 0; i < reader.tokens.length; i++) {
+      const t = reader.tokens[i];
+      if (reader.blocks[t.bi].text.slice(t.s, t.e) === target) { gi = i; break; }
+    }
+    if (gi < 0) return { found: false };
+    reader.cursor = gi;
+    reader._highlight();
+    const rect = reader.hl.wordRect();
+    reader.cursor = 0;
+    reader.hl.clear();
+    const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const ok = reader.startFromDom(
+      (Say.caretPositionAt(document, x, y) || {}).node,
+      (Say.caretPositionAt(document, x, y) || {}).offset,
+      false
+    );
+    const tok = reader.tokens[reader.cursor];
+    return {
+      found: true, ok,
+      word: tok ? reader.blocks[tok.bi].text.slice(tok.s, tok.e) : null,
+      want: target,
+    };
+  });
+
+  // ------------------------------------------------------------- resume
+  const resume = await page.evaluate(async () => {
+    const Say = globalThis.Say;
+    const settings = await Say.settings.get();
+    const { blocks } = Say.extract.fromDocument(document, settings);
+    const reader = new Say.Reader({ doc: document, pageUrl: location.href, settings });
+    reader.setBlocks(blocks);
+    const gi = Math.floor(reader.tokens.length * 0.6);
+    reader.cursor = gi;
+    reader._saveNow();
+    const exact = await reader.savedPosition();
+
+    // Same content, extra paragraph in front: the fingerprint changes, so the
+    // stored word sequence has to be found again.
+    const p = document.createElement('p');
+    p.textContent = 'An inserted opening paragraph that shifts every index.';
+    document.querySelector('article').prepend(p);
+    const again = Say.extract.fromDocument(document, settings);
+    const r2 = new Say.Reader({ doc: document, pageUrl: location.href, settings });
+    r2.setBlocks(again.blocks);
+    const shifted = await r2.savedPosition();
+    p.remove();
+
+    const word = (rd, i) => {
+      const t = rd.tokens[i];
+      return t ? rd.blocks[t.bi].text.slice(t.s, t.e) : null;
+    };
+    return {
+      exactGi: exact && exact.gi, exactFlag: exact && exact.exact, wantGi: gi,
+      shiftedGi: shifted && shifted.gi, shiftedExact: shifted && shifted.exact,
+      wordBefore: word(reader, gi),
+      wordAfter: shifted ? word(r2, shifted.gi) : null,
+    };
+  });
+
+  // ------------------------------------------------- finished-document resume
+  const atEnd = await page.evaluate(async () => {
+    const Say = globalThis.Say;
+    const settings = await Say.settings.get();
+    const { blocks } = Say.extract.fromDocument(document, settings);
+    const reader = new Say.Reader({ doc: document, pageUrl: 'http://x/end-test', settings });
+    reader.setBlocks(blocks);
+
+    reader.cursor = reader.tokens.length - 1;
+    reader.state = 'ended';
+    reader._saveNow();
+    const afterFinishing = await reader.savedPosition();
+
+    // A position a word or two from the end is just as useless.
+    reader.state = 'playing';
+    reader.cursor = reader.tokens.length - 2;
+    reader._saveNow();
+    const nearEnd = await reader.savedPosition();
+
+    reader.cursor = Math.floor(reader.tokens.length / 2);
+    reader._saveNow();
+    const middle = await reader.savedPosition();
+    return {
+      afterFinishing, nearEnd,
+      middleGi: middle && middle.gi, wantMiddle: reader.cursor,
+    };
+  });
+
+  // ------------------------------------------------------- voice curation
+  const voices = await page.evaluate(() => {
+    const Say = globalThis.Say;
+    const list = [
+      { voiceURI: 'u1', name: 'Samantha', lang: 'en-US', localService: true },
+      { voiceURI: 'u2', name: 'Daniel', lang: 'en-GB', localService: true },
+      { voiceURI: 'u3', name: 'Google US English', lang: 'en-US', localService: false },
+      { voiceURI: 'u4', name: 'Google UK English', lang: 'en_GB', localService: false },
+      { voiceURI: 'u5', name: 'Anna', lang: 'de-DE', localService: true },
+      { voiceURI: 'u6', name: 'Karen', lang: 'en-AU', localService: true },
+    ];
+    const curated = Say.curateVoices(list, false);
+    const all = Say.curateVoices(list, true);
+    const rec = Say.recommendedVoice(curated);
+
+    const sel = document.createElement('select');
+    document.body.appendChild(sel);
+    Say.fillVoiceSelect(sel, list, { voiceURI: '', allVoices: false });
+    const labels = [...sel.querySelectorAll('option')].map((o) => o.textContent);
+    const groups = [...sel.querySelectorAll('optgroup')].map((g) => g.label);
+
+    // A voice chosen before the list was narrowed must still be shown.
+    Say.fillVoiceSelect(sel, list, { voiceURI: 'u5', allVoices: false });
+    const kept = { value: sel.value, labels: [...sel.querySelectorAll('option')].map((o) => o.textContent) };
+
+    // Network-only fallback: no on-device English installed.
+    const networkOnly = Say.curateVoices(list.filter((v) => !v.localService), false);
+    sel.remove();
+    return {
+      curated: curated.map((v) => v.name),
+      all: all.length,
+      rec: rec && rec.name,
+      labels, groups, kept,
+      networkOnly: networkOnly.map((v) => v.name),
+    };
+  });
+
+  return { r, click, resume, atEnd, voices };
+});
+
+// ------------------------------------------------------------ word spacing
+const spacing = await withPage(async (page) => page.evaluate(async () => {
+  const Say = globalThis.Say;
+  const settings = await Say.settings.get();
+  const { blocks } = Say.extract.fromDocument(document, settings);
+  return blocks.map((b) => b.text);
+}), 'words.html');
+
+console.log('\nExtraction');
+const { r, click, resume } = results;
+const joined = r.texts.join('\n');
+check('picked the article as root', r.rootTag === 'ARTICLE' || r.rootTag === 'MAIN', 'root=' + r.rootTag);
+check('kept the headline', /The cables beneath the sea/.test(joined));
+check('kept body prose', /Ninety-nine percent of intercontinental data/.test(joined));
+check('kept the blockquote', /The ocean is patient/.test(joined));
+check('dropped the nav links', !/\bOpinion\b/.test(joined), joined.match(/.{0,40}Opinion.{0,40}/) || '');
+check('dropped the cookie banner', !/We use cookies/.test(joined));
+check('dropped the site footer', !/All rights reserved/.test(joined));
+check('dropped the skip link', !/Skip to main content/.test(joined));
+check('dropped repeated ad markers', !/Advertisement/i.test(joined));
+check('dropped the display:none block', !/never be read/.test(joined));
+check('dropped the sticky share bar', !/\bTweet\b/.test(joined));
+check('dropped the link-dense related list', !/More stories/.test(joined));
+check('skipped the code block', !/fleet\.locate/.test(joined));
+check('kept the figure caption', /repair ship hauls/i.test(joined));
+check('kept list items as separate blocks',
+  r.texts.filter((t) => /Telecom consortia|Cloud providers/.test(t)).length === 2);
+
+console.log('\nTables');
+check('announced the table shape', /Table: 3 rows, 3 columns/.test(joined), joined.match(/Table:[^\n]*/) || '');
+check('named the columns', /Columns: Cable, Owner, Capacity/.test(joined));
+check('read the caption', /Selected transatlantic cables/.test(joined));
+check('read rows as header: value', /Row 1\. Cable: Marea\. Owner: Microsoft\. Capacity: 200 Tbps\./.test(joined),
+  joined.match(/Row 1\.[^\n]*/) || '');
+check('read the last row', /Row 3\. Cable: Grace Hopper\. Owner: Google\. Capacity: 350 Tbps\./.test(joined),
+  joined.match(/Row 3\.[^\n]*/) || '');
+
+console.log('\nWord-to-DOM mapping');
+check('every token mapped or accounted for', r.mismatchCount === 0,
+  JSON.stringify(r.mismatches, null, 1));
+check('most tokens map to the DOM', r.mapped > 100, 'mapped=' + r.mapped);
+check('unmapped tokens are only synthesised table labels',
+  Object.keys(r.unmappedKinds).every((k) => k.startsWith('table')),
+  JSON.stringify(r.unmappedKinds));
+check('utterances tile each block with no gaps', r.unitGaps.length === 0, JSON.stringify(r.unitGaps));
+check('tokens are in utterance order', r.tokenOrder);
+check('utterances respect the length cap', r.maxUnit <= 400, 'max=' + r.maxUnit);
+check('CSS Custom Highlight API available', r.highlightSupported);
+check('highlight has a real rectangle', r.rectOk);
+
+console.log('\nClick to start');
+check('found the target word', click.found);
+check('clicking a word starts on that word', click.word === click.want,
+  `got=${click.word} want=${click.want}`);
+
+console.log('\nResume');
+check('exact resume on unchanged page', resume.exactGi === resume.wantGi && resume.exactFlag === true,
+  JSON.stringify(resume));
+check('re-anchors after the page changes', resume.shiftedGi != null && resume.shiftedExact === false,
+  JSON.stringify(resume));
+check('re-anchored to the same word', resume.wordAfter === resume.wordBefore,
+  `${resume.wordAfter} vs ${resume.wordBefore}`);
+
+console.log('\nVoice curation');
+const V = results.voices;
+check('only on-device en-GB / en-US voices are offered',
+  JSON.stringify(V.curated) === JSON.stringify(['Daniel', 'Samantha']), JSON.stringify(V.curated));
+check('network voices are hidden', !V.curated.includes('Google US English'));
+check('other languages are hidden', !V.curated.includes('Anna') && !V.curated.includes('Karen'));
+check('showing everything brings them back', V.all === 6, 'all=' + V.all);
+check('an on-device en-US voice is recommended', V.rec === 'Samantha', String(V.rec));
+check('the recommendation is marked in the list',
+  V.labels.some((l) => /Samantha .* recommended/.test(l)), JSON.stringify(V.labels));
+check('System default stays the first choice', V.labels[0] === 'System default', JSON.stringify(V.labels));
+check('voices are grouped by language',
+  JSON.stringify(V.groups) === JSON.stringify(['en-GB', 'en-US']), JSON.stringify(V.groups));
+check('a previously chosen voice is never silently swapped',
+  V.kept.value === 'u5' && V.kept.labels.some((l) => /Anna .* not recommended/.test(l)),
+  JSON.stringify(V.kept));
+check('falls back to network voices when no on-device English exists',
+  V.networkOnly.length === 2, JSON.stringify(V.networkOnly));
+
+console.log('\nFinished documents');
+check('a finished document does not resume on its last word', results.atEnd.afterFinishing === null,
+  JSON.stringify(results.atEnd.afterFinishing));
+check('a position within a few words of the end is ignored too', results.atEnd.nearEnd === null,
+  JSON.stringify(results.atEnd.nearEnd));
+check('a position mid-document still resumes', results.atEnd.middleGi === results.atEnd.wantMiddle,
+  JSON.stringify(results.atEnd));
+
+console.log('\nWord spacing across inline markup');
+const sp = spacing.join('\n');
+check('a word split by <b> stays one word', /Superconductors carry/.test(sp), sp);
+check('<wbr> does not split a word', /coaxial current/.test(sp), sp);
+check('digits split across spans stay one number', /was 1,234 units/.test(sp), sp);
+check('real spaces around inline tags survive', /Spaced out words stay apart/.test(sp), sp);
+check('<br> reads as a space', /A line break is a space/.test(sp), sp);
+check('trailing space inside italics survives', /Trailing italics then more/.test(sp), sp);
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) { console.log('\nFailures:\n - ' + failures.join('\n - ')); process.exit(1); }

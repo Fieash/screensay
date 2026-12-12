@@ -1,0 +1,99 @@
+:root {
+  --bg: #17171c;
+  --panel: #1f1f26;
+  --fg: #f2f2f5;
+  --dim: #9a9aa6;
+  --accent: #ffb02e;
+  --line: #ffffff1a;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #ffffff; --panel: #f4f4f7; --fg: #17171c; --dim: #6a6a78; --line: #0000001a; }
+}
+* { box-sizing: border-box; }
+body {
+  width: 312px; margin: 0; padding: 0;
+  background: var(--bg); color: var(--fg);
+  font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 7px; font-weight: 600; letter-spacing: .2px; }
+.dot { width: 9px; height: 9px; border-radius: 3px; background: var(--accent); }
+.gear { color: var(--dim); text-decoration: none; font-size: 12px; }
+.gear:hover { color: var(--fg); }
+
+section { padding: 12px 14px; }
+.banner {
+  margin: 12px 14px; padding: 11px 12px; border-radius: 10px;
+  background: var(--panel); border: 1px solid var(--line);
+}
+.banner-text { color: var(--dim); font-size: 12px; margin-bottom: 9px; }
+
+.title {
+  font-size: 12px; color: var(--dim); margin-bottom: 10px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.transport { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 12px; }
+button {
+  font: inherit; color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 9px;
+  min-height: 32px; padding: 0 12px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: #ffffff3d; }
+button:disabled { opacity: .45; cursor: default; }
+button.big { min-width: 58px; font-size: 15px; background: var(--accent); color: #17171c; border-color: transparent; font-weight: 600; }
+button.primary { width: 100%; background: var(--accent); color: #17171c; border-color: transparent; font-weight: 600; }
+
+.track { height: 6px; border-radius: 3px; background: var(--panel); cursor: pointer; overflow: hidden; }
+.fill { height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.meta { margin-top: 6px; font-size: 11px; color: var(--dim); }
+
+.field { display: block; margin-top: 14px; }
+.field-head { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 12px; color: var(--dim); }
+.field-head output { color: var(--fg); font-variant-numeric: tabular-nums; }
+.note { font-size: 11px; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+/* Absolutely placed so each label sits over its real slider position:
+   0.5x to 4x is not an evenly spaced set of round numbers. */
+.ticks { position: relative; height: 13px; margin: 3px 8px 0; }
+.ticks span { position: absolute; transform: translateX(-50%); font-size: 10px; color: var(--dim); }
+
+.toggle { margin-top: 14px; cursor: pointer; font-size: 12px; color: var(--dim); }
+.toggle + .toggle { margin-top: 9px; }
+.toggle:hover { color: var(--fg); }
+.toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none; }
+select {
+  width: 100%; font: inherit; color: var(--fg); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 9px; padding: 7px 8px;
+}
+.buttons { margin-top: 14px; }
+.buttons button { flex: 1; font-size: 12px; }
+button.wide { width: 100%; margin-top: 8px; font-size: 12px; }
+button.wide.accent { background: var(--accent); color: #17171c; border-color: transparent; font-weight: 600; }
+.hint { margin-top: 12px; font-size: 11px; color: var(--dim); }
+
+#recent { border-top: 1px solid var(--line); padding-top: 10px; }
+#recent[hidden] { display: none; }
+.recent-head { font-size: 11px; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); margin-bottom: 7px; }
+#recentList { list-style: none; margin: 0; padding: 0; }
+#recentList li { display: flex; align-items: center; margin-bottom: 4px; }
+#recentList a {
+  display: flex; justify-content: space-between; gap: 8px; flex: 1; min-width: 0;
+  color: var(--fg); text-decoration: none; font-size: 12px;
+  padding: 6px 8px; border-radius: 8px;
+}
+#recentList a:hover { background: var(--panel); }
+#recentList .del {
+  flex: none; min-height: 0; height: 22px; min-width: 22px; padding: 0;
+  background: none; border: 0; border-radius: 7px;
+  color: var(--dim); font-size: 14px; line-height: 1; opacity: .55;
+}
+#recentList li:hover .del { opacity: 1; }
+#recentList .del:hover { background: var(--panel); color: var(--fg); }
+#recentList .del:focus-visible { opacity: 1; outline: 2px solid var(--accent); }
+#recentList .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#recentList .p { color: var(--dim); font-variant-numeric: tabular-nums; flex: none; }

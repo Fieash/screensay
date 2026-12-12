@@ -1,0 +1,183 @@
+/* screensay — speech engine, hosted in an offscreen document.
+ *
+ * Lives here rather than in the service worker so that audio survives the
+ * worker being recycled, keeps playing when the user switches tabs, and can
+ * use SpeechSynthesis `boundary` events for exact word timing. */
+(() => {
+  'use strict';
+  const Say = globalThis.Say;
+  const M = Say.MSG;
+  const synth = globalThis.speechSynthesis;
+
+  const cfg = { voiceURI: '', rate: 1, pitch: 1, volume: 1 };
+  let gen = -1;               // current reader generation
+  let pending = new Set();    // utterance ids still outstanding
+  let voices = [];
+  let resetAt = 0;
+
+  // ---- voices -----------------------------------------------------------
+  function loadVoices() {
+    voices = synth ? synth.getVoices() || [] : [];
+    return voices;
+  }
+  if (synth) {
+    loadVoices();
+    synth.addEventListener('voiceschanged', loadVoices);
+  }
+
+  function voicesReady() {
+    if (loadVoices().length) return Promise.resolve(voices);
+    return new Promise((resolve) => {
+      const done = () => resolve(loadVoices());
+      synth.addEventListener('voiceschanged', done, { once: true });
+      setTimeout(done, 1500);
+    });
+  }
+
+  function pickVoice() {
+    if (!cfg.voiceURI) return null;
+    loadVoices();
+    return voices.find((v) => v.voiceURI === cfg.voiceURI) ||
+      voices.find((v) => v.name === cfg.voiceURI) || null;
+  }
+
+  // ---- event relay ------------------------------------------------------
+  function emit(type, data) {
+    try {
+      chrome.runtime.sendMessage(Object.assign({ target: Say.TARGET.SW, type }, data));
+    } catch { /* worker asleep; the reader's heartbeat will revive it */ }
+  }
+
+  // ---- speaking ---------------------------------------------------------
+  function speakItem(item) {
+    if (!synth) return;
+    const u = new SpeechSynthesisUtterance(item.text);
+    const v = pickVoice();
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = Math.min(10, Math.max(0.1, Number(cfg.rate) || 1));
+    u.pitch = Math.min(2, Math.max(0, Number(cfg.pitch) == null ? 1 : Number(cfg.pitch)));
+    u.volume = Math.min(1, Math.max(0, Number(cfg.volume) == null ? 1 : Number(cfg.volume)));
+
+    const myGen = item.gen;
+    const id = item.id;
+    let settled = false;
+
+    const finish = (type, extra) => {
+      if (settled) return;
+      settled = true;
+      pending.delete(id);
+      if (myGen !== gen) return;
+      emit(type, Object.assign({ id, gen: myGen }, extra || {}));
+      if (type === M.EV_END && pending.size === 0) emit(M.EV_DRAINED, { gen: myGen });
+    };
+
+    u.onstart = () => { if (myGen === gen) emit(M.EV_START, { id, gen: myGen }); };
+    u.onboundary = (e) => {
+      if (myGen !== gen) return;
+      if (e.name && e.name !== 'word') return;   // skip 'sentence' boundaries
+      emit(M.EV_WORD, {
+        id, gen: myGen,
+        charIndex: e.charIndex | 0,
+        charLength: e.charLength | 0,
+      });
+    };
+    u.onend = () => finish(M.EV_END);
+    u.onerror = (e) => {
+      const err = (e && e.error) || 'unknown';
+      if (err === 'interrupted' || err === 'canceled') { settled = true; pending.delete(id); return; }
+      pending.delete(id);
+      if (myGen !== gen) return;
+      emit(M.EV_ERROR, {
+        id, gen: myGen,
+        message: 'Speech error: ' + err,
+        fatal: err === 'synthesis-unavailable' || err === 'synthesis-failed' ||
+               err === 'audio-busy' || err === 'not-allowed' || err === 'language-unavailable' ||
+               err === 'voice-unavailable',
+      });
+      // A failed utterance must not stall the queue.
+      if (pending.size === 0) emit(M.EV_DRAINED, { gen: myGen });
+    };
+
+    pending.add(id);
+    synth.speak(u);
+  }
+
+  function enqueue(msg) {
+    if (!synth) {
+      emit(M.EV_ERROR, { message: 'This browser has no speech synthesis available.', fatal: true });
+      return;
+    }
+    if (msg.reset) {
+      gen = msg.gen;
+      pending = new Set();
+      if (synth.paused) synth.resume();
+      synth.cancel();
+      resetAt = Date.now();
+      // Chrome occasionally drops a `speak()` issued in the same task as
+      // `cancel()`, so give the queue a moment to clear.
+      const items = msg.items || [];
+      setTimeout(() => {
+        if (gen !== msg.gen) return;
+        for (const it of items) speakItem(it);
+      }, 60);
+      return;
+    }
+    if (msg.gen !== gen) return;
+    const go = () => { for (const it of (msg.items || [])) speakItem(it); };
+    const since = Date.now() - resetAt;
+    if (since < 80) setTimeout(go, 80 - since); else go();
+  }
+
+  // ---- command handling -------------------------------------------------
+  chrome.runtime.onMessage.addListener((msg, _sender, respond) => {
+    if (!msg || msg.target !== Say.TARGET.ENGINE) return;
+    switch (msg.type) {
+      case M.ENGINE_CONFIG:
+        if (msg.voiceURI != null) cfg.voiceURI = msg.voiceURI;
+        if (msg.rate != null) cfg.rate = msg.rate;
+        if (msg.pitch != null) cfg.pitch = msg.pitch;
+        if (msg.volume != null) cfg.volume = msg.volume;
+        break;
+      case M.ENGINE_SPEAK:
+        enqueue(msg);
+        break;
+      case M.ENGINE_STOP:
+        gen = -1;
+        pending = new Set();
+        if (synth) { if (synth.paused) synth.resume(); synth.cancel(); }
+        break;
+      case M.ENGINE_PAUSE:
+        if (synth && synth.speaking && !synth.paused) synth.pause();
+        break;
+      case M.ENGINE_RESUME:
+        if (synth && synth.paused) synth.resume();
+        break;
+      case M.GET_VOICES:
+        voicesReady().then((list) => {
+          respond({
+            voices: list.map((v) => ({
+              voiceURI: v.voiceURI,
+              name: v.name,
+              lang: v.lang,
+              localService: !!v.localService,
+              default: !!v.default,
+            })),
+          });
+        });
+        return true;  // async response
+      case M.GET_STATE:
+        respond({
+          speaking: !!(synth && synth.speaking),
+          paused: !!(synth && synth.paused),
+          pending: pending.size,
+          gen,
+        });
+        break;
+      case M.ENGINE_PING:
+        break;
+    }
+    return false;
+  });
+
+  emit('engine.ready', {});
+})();

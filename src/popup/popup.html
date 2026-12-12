@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>screensay</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span> screensay</div>
+  <a class="gear" id="openOptions" href="#" title="Settings">Settings</a>
+</header>
+
+<section id="pdfBanner" class="banner" hidden>
+  <div class="banner-text">This looks like a PDF. Chrome's viewer can't be read aloud.</div>
+  <button class="primary" id="openPdf">Open in screensay reader</button>
+</section>
+
+<section id="main">
+  <div class="title" id="pageTitle">&nbsp;</div>
+
+  <div class="transport">
+    <button id="prev" title="Previous sentence">&#9198;</button>
+    <button id="play" class="big" title="Play / pause">&#9654;</button>
+    <button id="next" title="Next sentence">&#9197;</button>
+    <button id="stop" title="Stop">&#9632;</button>
+  </div>
+
+  <div class="track" id="track"><div class="fill" id="fill"></div></div>
+  <div class="row meta"><span id="status">Not started</span><span id="pct"></span></div>
+
+  <label class="field">
+    <div class="field-head"><span>Speed</span><output id="rateOut">1&times;</output></div>
+    <input type="range" id="rate" min="0.5" max="4" step="0.05" value="1">
+    <div class="ticks">
+      <span style="left:0%">0.5</span><span style="left:14.3%">1</span><span style="left:42.9%">2</span><span style="left:71.4%">3</span><span style="left:100%">4</span>
+    </div>
+  </label>
+
+  <label class="field">
+    <div class="field-head"><span>Voice</span><span id="voiceNote" class="note"></span></div>
+    <select id="voice"></select>
+  </label>
+
+  <label class="row toggle">
+    <span>Scroll the page to follow along</span>
+    <input type="checkbox" id="autoScroll">
+  </label>
+  <label class="row toggle">
+    <span>Read tables as sentences</span>
+    <input type="checkbox" id="readTables">
+  </label>
+
+  <div class="row buttons">
+    <button id="restart">Start from top</button>
+    <button id="rescan" title="Re-read the page after new content loaded">Rescan page</button>
+  </div>
+  <button id="reset" class="wide"
+    title="Restart the speech engine and reload the reader on this page. Settings and saved positions are kept.">Reset the reader</button>
+
+  <div class="hint" id="hint">Click any word on the page to start from there. Alt+R plays or pauses.</div>
+</section>
+
+<section id="recent">
+  <div class="recent-head">Continue reading</div>
+  <ul id="recentList"></ul>
+</section>
+
+<script src="../common/const.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>
